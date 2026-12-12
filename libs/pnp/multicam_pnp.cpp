@@ -205,6 +205,7 @@ bool PNPSolver::solve(Isometry3T& rig_from_world, Matrix6T& static_info_exp,
   // A large number of 2D observations does not guarantee usable 2D-3D matches.
   // In particular the empty set must not pass the low-cost stationary test.
   if (observations_.size() < settings_.min_observations) {
+    TraceWarning("PnP requires %zu mapped observations, got %zu", settings_.min_observations, observations_.size());
     return false;
   }
 

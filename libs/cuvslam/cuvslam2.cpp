@@ -405,6 +405,9 @@ Odometry::Odometry(const Rig& rig, const Config& cfg) {
     // 2D survivor ratio triggers a keyframe. Refresh stereo on the quad rig
     // while the previous keyframe still constrains PnP.
     if (rig.cameras.size() == 4 && !cfg.rectified_stereo_camera) {
+      // Individual feature selectors are independent of the rig keyframe selector.
+      // Replenish the per-camera candidate pool before a stereo refresh.
+      svo_settings.sof_settings.feature_selection_settings.survivor_from_last = 80.f;
       svo_settings.kf_settings.max_timedelta_between_kfs_s = 2;
     }
     for (const auto id : tracker->fig.primary_cameras()) {
