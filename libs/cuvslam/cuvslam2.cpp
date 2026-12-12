@@ -18,6 +18,7 @@
 #include "cuvslam/cuvslam2.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <stdexcept>
 
 #include "common/coordinate_system.h"
@@ -384,8 +385,11 @@ Odometry::Odometry(const Rig& rig, const Config& cfg) {
 
   SetTrackerRigAndIntrinsics(tracker->cameras_models, tracker->rig, rig.cameras);
 
-  std::vector<CameraId> depth_ids{
-      static_cast<CameraId>(cfg.odometry_mode == OdometryMode::RGBD ? cfg.rgbd_settings.depth_camera_id : 0)};
+  // A visual-only rig has no depth camera. In particular camera 0 is a valid stereo neighbor.
+  std::vector<CameraId> depth_ids;
+  if (cfg.odometry_mode == OdometryMode::RGBD) {
+    depth_ids.push_back(static_cast<CameraId>(cfg.rgbd_settings.depth_camera_id));
+  }
   tracker->fig = camera::FrustumIntersectionGraph(
       tracker->rig, svo_settings.sof_settings.multicam_mode, depth_ids,
       (cfg.odometry_mode == OdometryMode::RGBD) && cfg.rgbd_settings.enable_depth_stereo_tracking,
@@ -393,6 +397,18 @@ Odometry::Odometry(const Rig& rig, const Config& cfg) {
   THROW_INVALID_ARG_IF(
       !tracker->fig.is_valid(),
       "Bad calibration. cuVSLAM needs at least one stereo pair available for multicamera/inertial modes.");
+
+  if (cfg.odometry_mode == OdometryMode::Multicamera && cfg.multicam_mode == MulticameraMode::Precision) {
+    THROW_INVALID_ARG_IF(tracker->fig.primary_cameras().size() != rig.cameras.size(),
+                         "Precision mode requires a stereo neighbor for each primary camera.");
+    for (const auto id : tracker->fig.primary_cameras()) {
+      std::fprintf(stderr, "cuVSLAM primary %u, stereo neighbors:", static_cast<unsigned>(id));
+      for (const auto neighbor : tracker->fig.secondary_cameras(id)) {
+        std::fprintf(stderr, " %u", static_cast<unsigned>(neighbor));
+      }
+      std::fprintf(stderr, "\n");
+    }
+  }
 
   switch (cfg.odometry_mode) {
     case OdometryMode::Multicamera: {

@@ -37,7 +37,8 @@ std::vector<CameraGraphNode> BuildCameraGraph(const camera::Rig& rig) {
   // These values should establish the effective depth range for our datasets and HAWK, Realsense stereo pairs.
   float d_min = -2;
   float d_max = -4;
-  float intersected_num_points_ratio_threshold = 0.5;
+  // Perpendicular fisheyes reprojected to 130 degrees share about 31-35% of samples.
+  constexpr float intersected_num_points_ratio_threshold = 0.25f;
   int side_number_of_points = static_cast<int>(sqrt(total_number_of_points));
   for (int32_t cam_id_i = 0; cam_id_i < rig.num_cameras; cam_id_i++) {
     for (int32_t cam_id_j = cam_id_i + 1; cam_id_j < rig.num_cameras; cam_id_j++) {
@@ -66,9 +67,9 @@ std::vector<CameraGraphNode> BuildCameraGraph(const camera::Rig& rig) {
           point_d_max_i[2] = d_max;
 
           // project 3d point to camera j plane
-          Isometry3T T_i_j = rig.camera_from_rig[cam_id_i] * rig.camera_from_rig[cam_id_j].inverse();
-          Vector3T point_d_min_j = T_i_j * point_d_min_i;
-          Vector3T point_d_max_j = T_i_j * point_d_max_i;
+          Isometry3T T_j_i = rig.camera_from_rig[cam_id_j] * rig.camera_from_rig[cam_id_i].inverse();
+          Vector3T point_d_min_j = T_j_i * point_d_min_i;
+          Vector3T point_d_max_j = T_j_i * point_d_max_i;
           if (point_d_min_j.z() >= 0.f || point_d_max_j.z() >= 0.f) {
             continue;
           }
