@@ -71,7 +71,10 @@ void MultiSOFGPU::LaunchTrackingPrimaryToSecondary(CameraId primary_id, CameraId
   GPUArrayPinned<TrackData>& tracks_data = tracker.tracks_data;
   Stream& stream = tracker.stream;
 
-  const Vector2T offset = intrinsicsS.getPrincipal() - intrinsicsP.getPrincipal();
+  const Isometry3T secondary_from_primary =
+      rig_.camera_from_rig[secondary_id] * rig_.camera_from_rig[primary_id].inverse();
+  const bool wide_baseline = secondary_from_primary.linear()(2, 2) < 0.99f;
+  const Vector2T principal_offset = intrinsicsS.getPrincipal() - intrinsicsP.getPrincipal();
 
   for (size_t i = 0; i < primary_obs.size(); i++) {
     const camera::Observation& trackL = primary_obs[i];
@@ -82,10 +85,23 @@ void MultiSOFGPU::LaunchTrackingPrimaryToSecondary(CameraId primary_id, CameraId
     intrinsicsP.denormalizePoint(xyL, uvL);
 
     data.track = {uvL.x(), uvL.y()};
-    data.offset = {offset.x(), offset.y()};
+    data.offset = {principal_offset.x(), principal_offset.y()};
     data.track_status = false;
     data.ncc_threshold = 0.8f;
     data.search_radius_px = 2048.f;
+    if (wide_baseline) {
+      // Seed GPU Lucas-Kanade in the neighboring optical frame, not at the same pixel.
+      // Use a finite range prior only for the initial guess. Triangulation uses the measured match.
+      constexpr float initial_range_m = 2.f;
+      const Vector3T ray(xyL.x(), xyL.y(), 1.f);
+      const Vector3T point = secondary_from_primary * (-initial_range_m * ray.normalized());
+      Vector2T seed;
+      if (point.z() >= 0.f || !intrinsicsS.denormalizePoint(point.head<2>() / point.z(), seed)) {
+        data.search_radius_px = -1.f;
+        continue;
+      }
+      data.offset = {seed.x() - uvL.x(), seed.y() - uvL.y()};
+    }
   }
 
   tracks_data.copy_top_n(ToGPU, primary_obs.size(), stream.get_stream());

@@ -105,6 +105,10 @@ bool SolverSfMMulti::solveNextFrame(int64_t time_ns, const sof::FrameState& fram
   if (frameState == sof::FrameState::Key) {
     auto tr_landmarks = triangulator.triangulate(world_from_rig, obs_vector);
 
+    if (map_.empty() && tr_landmarks.empty()) {
+      return false;
+    }
+
     // log landmarks in yellow color
     RERUN(logLandmarks, tr_landmarks, rig_from_w, *rig_.intrinsics[0], "world/camera_0/images/landmarks",
           Color(255, 255, 0));
