@@ -401,6 +401,12 @@ Odometry::Odometry(const Rig& rig, const Config& cfg) {
   if (cfg.odometry_mode == OdometryMode::Multicamera && cfg.multicam_mode == MulticameraMode::Precision) {
     THROW_INVALID_ARG_IF(tracker->fig.primary_cameras().size() != rig.cameras.size(),
                          "Precision mode requires a stereo neighbor for each primary camera.");
+    // With narrow overlap, mapped tracks can disappear long before the global
+    // 2D survivor ratio triggers a keyframe. Refresh stereo on the quad rig
+    // while the previous keyframe still constrains PnP.
+    if (rig.cameras.size() == 4 && !cfg.rectified_stereo_camera) {
+      svo_settings.kf_settings.max_timedelta_between_kfs_s = 2;
+    }
     for (const auto id : tracker->fig.primary_cameras()) {
       std::fprintf(stderr, "cuVSLAM primary %u, stereo neighbors:", static_cast<unsigned>(id));
       for (const auto neighbor : tracker->fig.secondary_cameras(id)) {
